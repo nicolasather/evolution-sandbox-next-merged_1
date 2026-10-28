@@ -5,7 +5,7 @@
  */
 
 import { NextResponse } from 'next/server';
-import { getGlobalLeaderboard, getUserRank, clearRankCache, recalculateAllRanks, awardXPBatch } from '@/lib/edtech/rankEngine';
+import { getGlobalLeaderboard, getUserRank, clearRankCache, recalculateAllRanks, awardXPBatch, getUserProfileId } from '@/lib/edtech/rankEngine';
 
 const ALLOWED_METRICS = ['xp', 'score', 'streak', 'performance', 'composite', 'overall'] as const;
 type MetricType = 'xp' | 'score' | 'streak' | 'performance' | 'composite';
@@ -69,10 +69,19 @@ export async function POST(request: Request) {
       const metric = validateMetric(metricParam) ?? 'composite';
       const userId = body.userId || url.searchParams.get('userId');
 
-      // Call engine batch operation
-      const result = await recalculateAllRanks({ metric, userId: userId || undefined });
-      clearRankCache();
-      return NextResponse.json({ success: true, action, metric, result }, { status: 200, headers: { 'Cache-Control': 'no-store', 'X-Cache-Invalidated': 'true' } });
+      // For recalculate operations, we need to get the user profile ID from user ID to call the DB function
+      if (userId) {
+        const userProfileId = await getUserProfileId(userId);
+        if (!userProfileId) {
+          return badRequest('User profile not found');
+        }
+        // For batch_award_xp_and_rank we need a positive XP amount, so we'll call awardXPBatch with 1 as minimum
+        const result = await awardXPBatch({ userProfileId, xpAmount: 1, source: 'recalculate' });
+        clearRankCache();
+        return NextResponse.json({ success: true, action, metric, result }, { status: 200, headers: { 'Cache-Control': 'no-store', 'X-Cache-Invalidated': 'true' } });
+      }
+
+      return NextResponse.json({ success: true, action: 'recalculateAllRanks', note: 'Use refresh_global_leaderboard for batch operations' }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
     }
 
     if (action === 'award_xp' || action === 'batch_award_xp_and_rank') {

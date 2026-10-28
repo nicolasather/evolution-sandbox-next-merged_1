@@ -17,6 +17,7 @@
  */
 
 import { serviceDB } from '@/lib/quiz/supabase';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 /* The client is created lazily: importing this module must not throw on a deployment
    that has no quiz service configured (e.g. during a build), so the failure surfaces
@@ -200,4 +201,25 @@ export async function recalculateAllRanks(_options?: { metric?: string; userId?:
 }
 export async function awardXPBatch(opts: { userProfileId: string; xpAmount: number; source?: string; roomId?: string; questionId?: string }): Promise<any> {
   throw new Error('awardXPBatch: delegate to DB batch_award_xp_and_rank() — stub must not silently claim success. opts=' + JSON.stringify({ profileId: opts.userProfileId, amount: opts.xpAmount }));
+}
+
+export async function getUserProfileId(userId: string): Promise<string | null> {
+  try {
+    const [profileRes] = await Promise.all([
+      db()
+        .from('user_profile')
+        .select('id')
+        .eq('auth_user_id', userId)
+        .single()
+    ]);
+
+    if (profileRes.error || !profileRes.data) {
+      return null;
+    }
+
+    return profileRes.data.id;
+  } catch (err) {
+    console.error('Error in getUserProfileId:', err);
+    return null;
+  }
 }
